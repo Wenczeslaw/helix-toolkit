@@ -1673,7 +1673,8 @@ public partial class Viewport3DX : TemplatedControl, IViewport3DX
             ViewportCommands.Zoom.Execute(e, this);
         }
 
-        if (buttons.IsRightButtonPressed && modifiers == KeyModifiers.Shift)
+        if ((buttons.IsMiddleButtonPressed && modifiers == KeyModifiers.None) ||
+            (buttons.IsRightButtonPressed && modifiers == KeyModifiers.Shift))
         {
             ViewportCommands.Pan.Execute(e, this);
         }

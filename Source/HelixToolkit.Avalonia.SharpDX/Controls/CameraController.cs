@@ -1459,18 +1459,28 @@ public class CameraController
         {
             return;
         }
+
+        var wheelDelta = (float)e.Delta.Y;
+        if (wheelDelta == 0f)
+        {
+            return;
+        }
+
+        // Avalonia reports wheel delta in notch units (±1.0) on Delta.Y rather than WPF's ±120.
+        // Scale by 0.12f to match WPF's ±120 * 0.001f zoom step.
+        var zoomDelta = -wheelDelta * 0.12f;
         if (this.ZoomAroundMouseDownPoint)
         {
             var point = e.GetPosition(Viewport);
             if (this.Viewport.FindNearest(point.ToVector2(), out var nearestPoint, out var normal, out var model))
             {
-                this.AddZoomForce(-(float)e.Delta.X * 0.001f, nearestPoint);
+                this.AddZoomForce(zoomDelta, nearestPoint);
                 e.Handled = true;
                 return;
             }
         }
 
-        this.AddZoomForce(-(float)e.Delta.X * 0.001f);
+        this.AddZoomForce(zoomDelta);
         e.Handled = true;
     }
 

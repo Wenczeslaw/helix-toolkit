@@ -1,4 +1,5 @@
-﻿using Avalonia.Input;
+﻿using Avalonia;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Labs.Input;
 using HelixToolkit.SharpDX;
@@ -209,6 +210,10 @@ internal abstract class MouseGestureHandler
     {
     }
 
+    private bool isSubscribed;
+    private MouseButton activeButton = MouseButton.None;
+    private IPointer? activePointer;
+
     /// <summary>
     /// Executes the mouse gesture command.
     /// </summary>
@@ -225,17 +230,61 @@ internal abstract class MouseGestureHandler
             return;
         }
 
-        PointerEventArgs p = (PointerEventArgs)e.Parameter!;
+        if (e.Parameter is not PointerEventArgs p)
+        {
+            return;
+        }
 
-        this.Viewport.PointerMoved -= this.OnMouseMove;
-        this.Viewport.PointerPressed -= this.OnMouseUp;
-        this.Viewport.PointerPressed += this.OnMouseUp;
+        if (this.isSubscribed)
+        {
+            this.FinishGesture(this.activePointer, this.LastPoint, triggerInertia: false);
+        }
+
+        this.activeButton = GetPressedMouseButton(p, this.Viewport);
+        this.activePointer = p.Pointer;
+        this.AttachEventHandlers();
         this.Viewport.Focus();
-        // toto: MouseCapture
-        //this.Viewport.CaptureMouse();
         p.Pointer.Capture(this.Viewport);
         this.OnMouseDown(sender, p);
+    }
+
+    private void AttachEventHandlers()
+    {
+        if (this.isSubscribed)
+        {
+            return;
+        }
+
         this.Viewport.PointerMoved += this.OnMouseMove;
+        this.Viewport.AddHandler(InputElement.PointerReleasedEvent, this.OnMouseUp, RoutingStrategies.Bubble, handledEventsToo: true);
+        this.Viewport.PointerCaptureLost += this.OnPointerCaptureLost;
+        this.isSubscribed = true;
+    }
+
+    private void DetachEventHandlers()
+    {
+        if (!this.isSubscribed)
+        {
+            return;
+        }
+
+        this.Viewport.PointerMoved -= this.OnMouseMove;
+        this.Viewport.RemoveHandler(InputElement.PointerReleasedEvent, this.OnMouseUp);
+        this.Viewport.PointerCaptureLost -= this.OnPointerCaptureLost;
+        this.isSubscribed = false;
+    }
+
+    private static MouseButton GetPressedMouseButton(PointerEventArgs e, Visual relativeTo)
+    {
+        return e.GetCurrentPoint(relativeTo).Properties.PointerUpdateKind switch
+        {
+            PointerUpdateKind.LeftButtonPressed => MouseButton.Left,
+            PointerUpdateKind.MiddleButtonPressed => MouseButton.Middle,
+            PointerUpdateKind.RightButtonPressed => MouseButton.Right,
+            PointerUpdateKind.XButton1Pressed => MouseButton.XButton1,
+            PointerUpdateKind.XButton2Pressed => MouseButton.XButton2,
+            _ => MouseButton.None,
+        };
     }
 
     private long startTick;
@@ -399,15 +448,50 @@ internal abstract class MouseGestureHandler
     /// <param name="e">
     /// The event arguments.
     /// </param>
-    protected virtual void OnMouseUp(object? sender, PointerPressedEventArgs e)
+    protected virtual void OnMouseUp(object? sender, PointerReleasedEventArgs e)
     {
-        this.Viewport.PointerMoved -= this.OnMouseMove;
-        this.Viewport.PointerPressed -= this.OnMouseUp;
-        // toto: MouseCapture
-        //this.Viewport.ReleaseMouseCapture();
-        e.Pointer.Capture(null);
+        if (this.activeButton != MouseButton.None && e.InitialPressMouseButton != this.activeButton)
+        {
+            return;
+        }
+
+        this.FinishGesture(e.Pointer, e.GetPosition(this.Viewport), triggerInertia: true);
+    }
+
+    private void OnPointerCaptureLost(object? sender, PointerCaptureLostEventArgs e)
+    {
+        if (this.activePointer is not null && !ReferenceEquals(e.Pointer, this.activePointer))
+        {
+            return;
+        }
+
+        this.FinishGesture(pointer: null, this.LastPoint, triggerInertia: false);
+    }
+
+    private void FinishGesture(IPointer? pointer, Point position, bool triggerInertia)
+    {
+        this.DetachEventHandlers();
+        this.activeButton = MouseButton.None;
+        this.activePointer = null;
+
+        if (pointer is not null && ReferenceEquals(pointer.Captured, this.Viewport))
+        {
+            pointer.Capture(null);
+        }
+
         this.Viewport.Cursor = Controller.CursorHistory.Count > 0 ? Controller.CursorHistory.Pop() : new Cursor(StandardCursorType.Arrow);
-        this.Completed(e.GetPosition(this.Viewport));
+
+        if (triggerInertia)
+        {
+            this.Completed(position);
+        }
+        else if (this.IsActive)
+        {
+            this.IsActive = false;
+            this.Viewport.HideTargetAdorner();
+            this.Viewport.HideZoomRectangle();
+        }
+
         CheckCursorHistory();
     }
 
