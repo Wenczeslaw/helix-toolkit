@@ -8,8 +8,10 @@ using DxgiResource = SharpDX.DXGI.Resource;
 
 namespace HelixToolkit.Avalonia.SharpDX.Controls;
 
-internal sealed class D3D11SwapchainImage
+internal sealed class D3D11SwapchainImage : IDisposable
 {
+    private const int WaitAbandoned = 0x00000080;
+
     public PixelSize Size { get; }
     private readonly ICompositionGpuInterop _interop;
     private readonly CompositionDrawingSurface _target;
@@ -18,9 +20,13 @@ internal sealed class D3D11SwapchainImage
     private readonly IntPtr _handle;
     private PlatformGraphicsExternalImageProperties _properties;
     private ICompositionImportedGpuImage? _imported;
-    public Task? LastPresent { get; private set; }
-    public RenderTargetView RenderTargetView { get; }
+    private bool _acquired;
+    private bool _disposed;
 
+    public Task? LastPresent { get; private set; }
+    public bool IsPending => LastPresent is { IsCompleted: false };
+    public bool IsFaulted => LastPresent is { IsFaulted: true } or { IsCanceled: true };
+    public RenderTargetView RenderTargetView { get; }
     public Texture2D Texture => _texture;
 
     public D3D11SwapchainImage(D3DDevice device, PixelSize size,
@@ -61,14 +67,24 @@ internal sealed class D3D11SwapchainImage
         RenderTargetView = new RenderTargetView(device, _texture);
     }
 
-    public void BeginDraw()
+    public bool BeginDraw()
     {
-        //_mutex.Acquire(0, int.MaxValue);
-        _mutex.Acquire(0, 1000);
+        // Use a non-blocking acquire so the UI thread never stalls waiting for the
+        // compositor to finish reading this shared texture (which would otherwise block
+        // the composition batch commit and cause 1000ms WAIT_TIMEOUT deadlocks).
+        var rc = _mutex.Acquire(0, 0);
+        _acquired = rc.Code == 0 || rc.Code == WaitAbandoned;
+        return _acquired;
     }
 
     public void EndDraw()
     {
+        if (!_acquired)
+        {
+            return;
+        }
+
+        _acquired = false;
         try
         {
             _mutex.Release(1);
@@ -82,15 +98,43 @@ internal sealed class D3D11SwapchainImage
         }
     }
 
-
     public void Dispose()
     {
-        if (LastPresent is not null)
+        if (_disposed)
         {
-            LastPresent.Wait();
-            LastPresent.Dispose();
+            return;
         }
 
+        _disposed = true;
+
+        if (_acquired)
+        {
+            _acquired = false;
+            try
+            {
+                _mutex.Release(0);
+            }
+            catch
+            {
+            }
+        }
+
+        // Never block the UI thread waiting for an in-flight compositor present.
+        // Defer GPU resource release until LastPresent finishes to avoid both
+        // UI/compositor deadlocks and use-after-free on the shared texture.
+        var present = LastPresent;
+        if (present is not null && !present.IsCompleted)
+        {
+            _ = present.ContinueWith(_ => ReleaseResources(), CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            return;
+        }
+
+        ReleaseResources();
+    }
+
+    private void ReleaseResources()
+    {
         if (_imported is not null)
         {
             // Server-side dispose of the imported GPU image; Avalonia marshals this to

@@ -231,9 +231,20 @@ internal sealed class D3DRenderHost : DefaultRenderHost
             return;
         }
 
-        _swapchain.BeginDraw(swapSize);
-        _context.CopyResource(texture, _swapchain.Texture);
-        _swapchain.EndDraw();
+        if (!_swapchain.BeginDraw(swapSize))
+        {
+            this.InvalidateRender();
+            return;
+        }
+
+        try
+        {
+            _context.CopyResource(texture, _swapchain.Texture);
+        }
+        finally
+        {
+            _swapchain.EndDraw();
+        }
         _context.Flush();
     }
 }
