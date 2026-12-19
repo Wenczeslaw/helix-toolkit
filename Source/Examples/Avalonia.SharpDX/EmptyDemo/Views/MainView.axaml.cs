@@ -1,7 +1,5 @@
 ﻿using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Interactivity;
-using Avalonia.Media;
 using System;
 
 namespace EmptyDemo.Views;
@@ -24,7 +22,7 @@ public partial class MainView : UserControl
 
     private void OnRendered(object? sender, EventArgs e)
     {
-        if (viewport.RenderHost is null)
+        if (mainTabs.SelectedIndex != 1 || viewport.RenderHost is null)
         {
             return;
         }

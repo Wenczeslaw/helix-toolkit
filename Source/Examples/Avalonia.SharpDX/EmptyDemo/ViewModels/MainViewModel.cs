@@ -12,14 +12,18 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     public Camera Camera { get; }
 
+    public PointCloudViewModel PointCloud { get; }
+
     public MainViewModel()
     {
+        PointCloud = new PointCloudViewModel();
         EffectsManager = new DefaultEffectsManager();
         Camera = new PerspectiveCamera();
     }
 
     public void Dispose()
     {
+        PointCloud.Dispose();
         EffectsManager?.Dispose();
     }
 }

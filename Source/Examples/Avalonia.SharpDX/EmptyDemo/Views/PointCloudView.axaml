@@ -1,0 +1,176 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="clr-namespace:EmptyDemo.ViewModels"
+             xmlns:hx="http://helix-toolkit.org/avalonia/SharpDX"
+             mc:Ignorable="d" d:DesignWidth="1280" d:DesignHeight="720"
+             x:Class="EmptyDemo.Views.PointCloudView"
+             x:DataType="vm:PointCloudViewModel">
+
+  <Grid RowDefinitions="Auto,*,Auto">
+    <!-- Top Controls & Hints -->
+    <Border Grid.Row="0"
+            Background="#FF1F2430"
+            BorderBrush="#FF323A4A"
+            BorderThickness="0,0,0,1"
+            Padding="12,8">
+      <StackPanel Spacing="6">
+        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <Button Content="立即刷新"
+                  Command="{Binding RefreshNowCommand}"
+                  IsEnabled="{Binding !IsGenerating}"
+                  Margin="0,0,8,4"
+                  Padding="12,5" />
+
+          <CheckBox Content="自动刷新（每 12 秒）"
+                    IsChecked="{Binding AutoRefreshEnabled}"
+                    Foreground="#FFE6EBF5"
+                    VerticalAlignment="Center"
+                    Margin="0,0,16,4" />
+
+          <Button Content="重置视角 / 居中适配"
+                  Command="{Binding ZoomExtentsCommand}"
+                  Margin="0,0,18,4"
+                  Padding="12,5" />
+
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,18,4" Spacing="6">
+            <TextBlock Text="点大小:" Foreground="#FFC7D0E0" VerticalAlignment="Center" />
+            <Slider Minimum="1"
+                    Maximum="8"
+                    TickFrequency="0.5"
+                    IsSnapToTickEnabled="True"
+                    Value="{Binding PointSize}"
+                    Width="110"
+                    VerticalAlignment="Center" />
+            <TextBlock Text="{Binding PointSize, StringFormat={}{0:F1}}"
+                       Foreground="#FFFFFFFF"
+                       Width="28"
+                       VerticalAlignment="Center" />
+          </StackPanel>
+
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,4" Spacing="6">
+            <TextBlock Text="拾取容差(DIP):" Foreground="#FFC7D0E0" VerticalAlignment="Center" />
+            <Slider Minimum="2"
+                    Maximum="20"
+                    TickFrequency="1"
+                    IsSnapToTickEnabled="True"
+                    Value="{Binding HitTestThickness}"
+                    Width="110"
+                    VerticalAlignment="Center" />
+            <TextBlock Text="{Binding HitTestThickness, StringFormat={}{0:F0}}"
+                       Foreground="#FFFFFFFF"
+                       Width="24"
+                       VerticalAlignment="Center" />
+          </StackPanel>
+        </WrapPanel>
+
+        <TextBlock Text="操作提示：左键单击拾取点云 | 右键拖动旋转 | 中键或 Shift+右键拖动平移 | 滚轮缩放 | Ctrl+E 居中适配 | 静止时关闭连续重绘（按需渲染）"
+                   FontSize="12"
+                   Foreground="#FF9AA7BD"
+                   TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+
+    <!-- 3D Viewport (no per-frame ClearColor mutation loop) -->
+    <hx:Viewport3DX x:Name="viewport"
+                    Grid.Row="1"
+                    EffectsManager="{Binding EffectsManager}"
+                    Camera="{Binding Camera}"
+                    BackgroundColor="#FF141820"
+                    EnableMouseButtonHitTest="False"
+                    IsViewCubeEdgeClicksEnabled="True"
+                    ShowViewCube="True"
+                    ShowCoordinateSystem="True"
+                    ShowCameraInfo="True"
+                    ShowFrameRate="True"
+                    ZoomExtentsWhenLoaded="False">
+      <hx:AmbientLight3D Color="#FF909090" />
+      <hx:DirectionalLight3D Color="#FFFFFFFF" Direction="{Binding KeyLightDirection}" />
+
+      <hx:PointGeometryModel3D x:Name="pointCloudModel"
+                               Geometry="{Binding PointGeometry}"
+                               Color="White"
+                               Size="{Binding PointSizeValue}"
+                               Figure="Ellipse"
+                               FixedSize="True"
+                               HitTestThickness="{Binding HitTestThickness}" />
+
+      <hx:TopMostGroup3D>
+        <hx:MeshGeometryModel3D Geometry="{Binding HighlightSphereGeometry}"
+                                Material="{Binding HighlightMaterial}"
+                                Transform="{Binding HighlightTransform}"
+                                Visibility="{Binding HighlightVisible}"
+                                IsHitTestVisible="False" />
+        <hx:PointGeometryModel3D Geometry="{Binding HighlightPointGeometry}"
+                                 Color="White"
+                                 Size="16,16"
+                                 Figure="Ellipse"
+                                 FixedSize="True"
+                                 Transform="{Binding HighlightTransform}"
+                                 Visibility="{Binding HighlightVisible}"
+                                 IsHitTestVisible="False" />
+      </hx:TopMostGroup3D>
+    </hx:Viewport3DX>
+
+    <!-- Bottom Status Bar -->
+    <Border Grid.Row="2"
+            Background="#FF181C26"
+            BorderBrush="#FF323A4A"
+            BorderThickness="0,1,0,0"
+            Padding="12,8">
+      <StackPanel Spacing="4">
+        <WrapPanel Orientation="Horizontal">
+          <TextBlock Margin="0,0,16,2" Foreground="#FFDCE3F0" FontSize="12">
+            <Run Text="点数: " Foreground="#FF8C9BB5" />
+            <Run Text="{Binding PointCount, StringFormat={}{0:N0}}" FontWeight="SemiBold" />
+          </TextBlock>
+          <TextBlock Margin="0,0,16,2" Foreground="#FFDCE3F0" FontSize="12">
+            <Run Text="批次: " Foreground="#FF8C9BB5" />
+            <Run Text="{Binding BatchNumber, StringFormat=#{0}}" FontWeight="SemiBold" />
+          </TextBlock>
+          <TextBlock Margin="0,0,16,2" Foreground="#FFDCE3F0" FontSize="12">
+            <Run Text="后台构造: " Foreground="#FF8C9BB5" />
+            <Run Text="{Binding BuildMs, StringFormat={}{0:F1} ms}" FontWeight="SemiBold" />
+          </TextBlock>
+          <TextBlock Margin="0,0,16,2" Foreground="#FFDCE3F0" FontSize="12">
+            <Run Text="八叉树构建: " Foreground="#FF8C9BB5" />
+            <Run Text="{Binding OctreeMs, StringFormat={}{0:F1} ms}" FontWeight="SemiBold" />
+          </TextBlock>
+          <TextBlock Margin="0,0,16,2" Foreground="#FFDCE3F0" FontSize="12">
+            <Run Text="UI 替换: " Foreground="#FF8C9BB5" />
+            <Run Text="{Binding UiSwapMs, StringFormat={}{0:F2} ms}" FontWeight="SemiBold" />
+          </TextBlock>
+          <TextBlock Margin="0,0,8,2" Foreground="#FF7AD19D" FontSize="12" Text="{Binding StatusText}" />
+        </WrapPanel>
+
+        <WrapPanel Orientation="Horizontal">
+          <TextBlock Margin="0,0,16,0" Foreground="#FFDCE3F0" FontSize="12">
+            <Run Text="命中索引(Tag): " Foreground="#FF8C9BB5" />
+            <Run Text="{Binding HitIndexText}" Foreground="#FFFFB84D" FontWeight="SemiBold" />
+          </TextBlock>
+          <TextBlock Margin="0,0,16,0" Foreground="#FFDCE3F0" FontSize="12">
+            <Run Text="3D 坐标: " Foreground="#FF8C9BB5" />
+            <Run Text="{Binding HitPositionText}" FontWeight="SemiBold" />
+          </TextBlock>
+          <TextBlock Margin="0,0,16,0" Foreground="#FFDCE3F0" FontSize="12">
+            <Run Text="屏幕坐标: " Foreground="#FF8C9BB5" />
+            <Run Text="{Binding ScreenPositionText}" FontWeight="SemiBold" />
+          </TextBlock>
+          <TextBlock Margin="0,0,16,0" Foreground="#FFDCE3F0" FontSize="12">
+            <Run Text="FindHits: " Foreground="#FF8C9BB5" />
+            <Run Text="{Binding PickDurationText}" Foreground="#FF69C0FF" FontWeight="SemiBold" />
+          </TextBlock>
+          <TextBlock Margin="0,0,16,0" Foreground="#FFDCE3F0" FontSize="12">
+            <Run Text="RenderScaling: " Foreground="#FF8C9BB5" />
+            <Run Text="{Binding DpiScaleText}" FontWeight="SemiBold" />
+          </TextBlock>
+          <TextBlock Margin="0,0,8,0" Foreground="#FFDCE3F0" FontSize="12">
+            <Run Text="Viewport: " Foreground="#FF8C9BB5" />
+            <Run Text="{Binding ViewportSizeText}" FontWeight="SemiBold" />
+          </TextBlock>
+        </WrapPanel>
+      </StackPanel>
+    </Border>
+  </Grid>
+</UserControl>

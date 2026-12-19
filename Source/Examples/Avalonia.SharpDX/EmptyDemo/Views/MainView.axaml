@@ -3,8 +3,9 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="clr-namespace:EmptyDemo.ViewModels"
+             xmlns:views="clr-namespace:EmptyDemo.Views"
              xmlns:hx="http://helix-toolkit.org/avalonia/SharpDX"
-             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
+             mc:Ignorable="d" d:DesignWidth="1280" d:DesignHeight="780"
              x:Class="EmptyDemo.Views.MainView"
              x:DataType="vm:MainViewModel">
 
@@ -14,28 +15,35 @@
     <vm:MainViewModel />
   </Design.DataContext>
 
-  <Grid>
-    <hx:Viewport3DX x:Name="viewport"
-                    EffectsManager="{Binding EffectsManager}"
-                    Camera="{Binding Camera}"
-                    OnRendered="OnRendered"
-                    IsViewCubeEdgeClicksEnabled="True"
-                    ShowViewCube="True"
-                    ShowCoordinateSystem="True"
-                    ShowCameraInfo="True"
-                    ShowFrameRate="True" >
-      <hx:AmbientLight3D/>
-      <hx:AxisPlaneGridModel3D UpAxis="X"/>
-      <hx:AxisPlaneGridModel3D UpAxis="Y"/>
-      <hx:AxisPlaneGridModel3D UpAxis="Z"/>
+  <TabControl x:Name="mainTabs" SelectedIndex="0">
+    <TabItem Header="60万点云验证">
+      <views:PointCloudView DataContext="{Binding PointCloud}" />
+    </TabItem>
 
-    </hx:Viewport3DX>
+    <TabItem Header="原 EmptyDemo">
+      <Grid>
+        <hx:Viewport3DX x:Name="viewport"
+                        EffectsManager="{Binding EffectsManager}"
+                        Camera="{Binding Camera}"
+                        OnRendered="OnRendered"
+                        IsViewCubeEdgeClicksEnabled="True"
+                        ShowViewCube="True"
+                        ShowCoordinateSystem="True"
+                        ShowCameraInfo="True"
+                        ShowFrameRate="True">
+          <hx:AmbientLight3D />
+          <hx:AxisPlaneGridModel3D UpAxis="X" />
+          <hx:AxisPlaneGridModel3D UpAxis="Y" />
+          <hx:AxisPlaneGridModel3D UpAxis="Z" />
+        </hx:Viewport3DX>
 
-    <TextBlock Text="{Binding Greeting}"
-             HorizontalAlignment="Center"
-             VerticalAlignment="Center"
-             Background="Yellow"
-             Foreground="Black"/>
-  </Grid>
+        <TextBlock Text="{Binding Greeting}"
+                   HorizontalAlignment="Center"
+                   VerticalAlignment="Center"
+                   Background="Yellow"
+                   Foreground="Black" />
+      </Grid>
+    </TabItem>
+  </TabControl>
 
 </UserControl>
