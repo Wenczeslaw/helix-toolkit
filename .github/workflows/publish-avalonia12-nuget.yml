@@ -181,9 +181,12 @@ jobs:
         env:
           NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
         run: |
-          dotnet nuget push "./artifacts/*.nupkg" --api-key $env:NUGET_API_KEY --source https://api.nuget.org/v3/index.json --no-symbols --skip-duplicate
+          $ver = "${{ steps.meta.outputs.version }}"
+          $nupkg = (Resolve-Path "artifacts/Wenczeslaw.HelixToolkit.Avalonia.SharpDX.$ver.nupkg").Path
+          $snupkg = (Resolve-Path "artifacts/Wenczeslaw.HelixToolkit.Avalonia.SharpDX.$ver.snupkg").Path
+          dotnet nuget push $nupkg --api-key $env:NUGET_API_KEY --source https://api.nuget.org/v3/index.json --no-symbols --skip-duplicate
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet nuget push "./artifacts/*.snupkg" --api-key $env:NUGET_API_KEY --source https://api.nuget.org/v3/index.json --skip-duplicate
+          dotnet nuget push $snupkg --api-key $env:NUGET_API_KEY --source https://api.nuget.org/v3/index.json --skip-duplicate
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Push .nupkg and .snupkg to NuGet.org (API Key fallback)
@@ -192,9 +195,12 @@ jobs:
         env:
           NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
         run: |
-          dotnet nuget push "./artifacts/*.nupkg" --api-key $env:NUGET_API_KEY --source https://api.nuget.org/v3/index.json --no-symbols --skip-duplicate
+          $ver = "${{ steps.meta.outputs.version }}"
+          $nupkg = (Resolve-Path "artifacts/Wenczeslaw.HelixToolkit.Avalonia.SharpDX.$ver.nupkg").Path
+          $snupkg = (Resolve-Path "artifacts/Wenczeslaw.HelixToolkit.Avalonia.SharpDX.$ver.snupkg").Path
+          dotnet nuget push $nupkg --api-key $env:NUGET_API_KEY --source https://api.nuget.org/v3/index.json --no-symbols --skip-duplicate
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet nuget push "./artifacts/*.snupkg" --api-key $env:NUGET_API_KEY --source https://api.nuget.org/v3/index.json --skip-duplicate
+          dotnet nuget push $snupkg --api-key $env:NUGET_API_KEY --source https://api.nuget.org/v3/index.json --skip-duplicate
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Create GitHub Release
