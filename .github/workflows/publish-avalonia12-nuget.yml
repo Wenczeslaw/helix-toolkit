@@ -153,7 +153,7 @@ jobs:
         shell: pwsh
         env:
           HAS_API_KEY: ${{ secrets.NUGET_API_KEY != '' }}
-          HAS_NUGET_USER: ${{ vars.NUGET_USER != '' }}
+          HAS_NUGET_USER: ${{ vars.NUGET_USER != '' || secrets.NUGET_USER != '' }}
         run: |
           if ("${{ steps.meta.outputs.dry_run }}" -eq "true") {
             Write-Host "Dry run enabled; skipping NuGet.org push."
@@ -165,7 +165,7 @@ jobs:
             Write-Host "Using fallback NUGET_API_KEY secret."
             "mode=api_key" >> $env:GITHUB_OUTPUT
           } else {
-            throw "Neither vars.NUGET_USER (Trusted Publishing) nor secrets.NUGET_API_KEY is configured."
+            throw "Neither NUGET_USER (variable or secret, for Trusted Publishing) nor secrets.NUGET_API_KEY is configured."
           }
 
       - name: NuGet Login (Trusted Publishing)
@@ -173,7 +173,7 @@ jobs:
         if: steps.publish-mode.outputs.mode == 'oidc'
         uses: NuGet/login@v1
         with:
-          user: ${{ vars.NUGET_USER }}
+          user: ${{ vars.NUGET_USER || secrets.NUGET_USER }}
 
       - name: Push .nupkg and .snupkg to NuGet.org (OIDC)
         if: steps.publish-mode.outputs.mode == 'oidc'
