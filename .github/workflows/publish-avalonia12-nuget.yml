@@ -1,0 +1,208 @@
+name: Publish Avalonia 12 NuGet Package
+
+on:
+  push:
+    tags:
+      - 'avalonia12-v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'NuGet package version (e.g. 3.1.2 or 3.1.2-preview.1)'
+        required: true
+        type: string
+      dry_run:
+        description: 'Pack and upload artifact only (skip NuGet push)'
+        required: false
+        default: true
+        type: boolean
+
+jobs:
+  pack-and-publish:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+      id-token: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Resolve package version
+        id: meta
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $ver = "${{ inputs.version }}".Trim()
+            $dryRun = "${{ inputs.dry_run }}" -eq "true"
+          } else {
+            $tag = "${{ github.ref_name }}"
+            if (-not $tag.StartsWith("avalonia12-v")) {
+              throw "Unexpected tag format: $tag (expected avalonia12-v<semver>)"
+            }
+            $ver = $tag.Substring("avalonia12-v".Length)
+            $dryRun = $false
+          }
+          if ([string]::IsNullOrWhiteSpace($ver) -or $ver -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') {
+            throw "Invalid semantic version: '$ver'"
+          }
+          Write-Host "Resolved PackageVersion=$ver, DryRun=$dryRun"
+          "version=$ver" >> $env:GITHUB_OUTPUT
+          "dry_run=$dryRun" >> $env:GITHUB_OUTPUT
+
+      - name: Restore, Build & Pack (Single-package mode with official HelixToolkit 3.1.2)
+        shell: pwsh
+        env:
+          CI: 'True'
+        run: |
+          $proj = "Source/HelixToolkit.Avalonia.SharpDX/HelixToolkit.Avalonia.SharpDX.csproj"
+          $ver = "${{ steps.meta.outputs.version }}"
+          dotnet restore $proj -p:UseNuGetCorePackages=true -p:PackageVersion=$ver -p:Version=$ver
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build $proj -c Release --no-incremental --no-restore -p:UseNuGetCorePackages=true -p:PackageVersion=$ver -p:Version=$ver
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet pack $proj -c Release --no-build --no-restore -p:UseNuGetCorePackages=true -p:PackageVersion=$ver -p:Version=$ver -o ./artifacts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify generated .nupkg and .nuspec
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $ver = "${{ steps.meta.outputs.version }}"
+          $nupkg = "./artifacts/Wenczeslaw.HelixToolkit.Avalonia.SharpDX.$ver.nupkg"
+          $snupkg = "./artifacts/Wenczeslaw.HelixToolkit.Avalonia.SharpDX.$ver.snupkg"
+          if (-not (Test-Path $nupkg)) { throw "Missing $nupkg" }
+          if (-not (Test-Path $snupkg)) { throw "Missing $snupkg" }
+
+          $zip = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $nupkg).Path)
+          try {
+            $entries = $zip.Entries | Select-Object -ExpandProperty FullName
+            Write-Host "=== Package entries ==="
+            $entries | ForEach-Object { Write-Host "  $_" }
+
+            foreach ($required in @("lib/net8.0/HelixToolkit.Avalonia.SharpDX.dll", "lib/net8.0/HelixToolkit.Avalonia.SharpDX.xml", "README.md", "LICENSE")) {
+              if ($entries -notcontains $required) {
+                throw "Missing required package entry: $required"
+              }
+            }
+            if ($entries | Where-Object { $_ -like "lib/net48/*" }) {
+              throw "Unexpected net48 target framework found in package"
+            }
+
+            $nuspecEntry = $zip.Entries | Where-Object { $_.FullName -like "*.nuspec" } | Select-Object -First 1
+            $sr = New-Object System.IO.StreamReader($nuspecEntry.Open())
+            try { $nuspecText = $sr.ReadToEnd() } finally { $sr.Dispose() }
+            Write-Host "=== .nuspec ==="
+            Write-Host $nuspecText
+
+            [xml]$nuspec = $nuspecText
+            $meta = $nuspec.package.metadata
+            if ($meta.id -ne "Wenczeslaw.HelixToolkit.Avalonia.SharpDX") { throw "Unexpected PackageId: $($meta.id)" }
+            if ($meta.version -ne $ver) { throw "Unexpected Version: $($meta.version)" }
+            $deps = $meta.dependencies.group.dependency
+            if ($deps | Where-Object { $_.id -eq "Avalonia.Diagnostics" }) {
+              throw "Avalonia.Diagnostics must not be in dependencies"
+            }
+            foreach ($expected in @(
+              @{ id = "HelixToolkit.Maths"; ver = "3.1.2" },
+              @{ id = "HelixToolkit.SharpDX"; ver = "3.1.2" },
+              @{ id = "Avalonia"; ver = "12.0.0" },
+              @{ id = "Avalonia.Labs.CommandManager"; ver = "12.0.0" }
+            )) {
+              $found = $deps | Where-Object { $_.id -eq $expected.id }
+              if (-not $found -or $found.version -ne $expected.ver) {
+                throw "Expected dependency $($expected.id)=$($expected.ver), got $($found.version)"
+              }
+            }
+
+            $dllEntry = $zip.Entries | Where-Object { $_.FullName -eq "lib/net8.0/HelixToolkit.Avalonia.SharpDX.dll" } | Select-Object -First 1
+            $tmpDll = Join-Path $env:RUNNER_TEMP "verify-avalonia-sdx.dll"
+            [System.IO.Compression.ZipFileExtensions]::ExtractToFile($dllEntry, $tmpDll, $true)
+            try {
+              $asm = [System.Reflection.Assembly]::Load([System.IO.File]::ReadAllBytes($tmpDll))
+              Write-Host "=== Packed Assembly ==="
+              Write-Host "  $($asm.FullName)"
+              $sdxRef = $asm.GetReferencedAssemblies() | Where-Object { $_.Name -eq "HelixToolkit.SharpDX" }
+              if (-not $sdxRef -or $sdxRef.Version -ne [version]"3.1.2.0") {
+                throw "Expected HelixToolkit.SharpDX ref 3.1.2.0, got $($sdxRef.Version)"
+              }
+            } finally {
+              Remove-Item $tmpDll -Force -ErrorAction SilentlyContinue
+            }
+          } finally {
+            $zip.Dispose()
+          }
+
+      - name: Upload package artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Wenczeslaw.HelixToolkit.Avalonia.SharpDX-${{ steps.meta.outputs.version }}
+          path: |
+            artifacts/*.nupkg
+            artifacts/*.snupkg
+          if-no-files-found: error
+
+      - name: Determine NuGet publish mode
+        id: publish-mode
+        shell: pwsh
+        env:
+          HAS_API_KEY: ${{ secrets.NUGET_API_KEY != '' }}
+          HAS_NUGET_USER: ${{ vars.NUGET_USER != '' }}
+        run: |
+          if ("${{ steps.meta.outputs.dry_run }}" -eq "true") {
+            Write-Host "Dry run enabled; skipping NuGet.org push."
+            "mode=dry_run" >> $env:GITHUB_OUTPUT
+          } elseif ($env:HAS_NUGET_USER -eq "True") {
+            Write-Host "Using NuGet.org Trusted Publishing (OIDC) via NuGet/login@v1."
+            "mode=oidc" >> $env:GITHUB_OUTPUT
+          } elseif ($env:HAS_API_KEY -eq "True") {
+            Write-Host "Using fallback NUGET_API_KEY secret."
+            "mode=api_key" >> $env:GITHUB_OUTPUT
+          } else {
+            throw "Neither vars.NUGET_USER (Trusted Publishing) nor secrets.NUGET_API_KEY is configured."
+          }
+
+      - name: NuGet Login (Trusted Publishing)
+        id: nuget-login
+        if: steps.publish-mode.outputs.mode == 'oidc'
+        uses: NuGet/login@v1
+        with:
+          user: ${{ vars.NUGET_USER }}
+
+      - name: Push .nupkg and .snupkg to NuGet.org (OIDC)
+        if: steps.publish-mode.outputs.mode == 'oidc'
+        shell: pwsh
+        env:
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+        run: |
+          dotnet nuget push "./artifacts/*.nupkg" --api-key $env:NUGET_API_KEY --source https://api.nuget.org/v3/index.json --no-symbols --skip-duplicate
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet nuget push "./artifacts/*.snupkg" --api-key $env:NUGET_API_KEY --source https://api.nuget.org/v3/index.json --skip-duplicate
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Push .nupkg and .snupkg to NuGet.org (API Key fallback)
+        if: steps.publish-mode.outputs.mode == 'api_key'
+        shell: pwsh
+        env:
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+        run: |
+          dotnet nuget push "./artifacts/*.nupkg" --api-key $env:NUGET_API_KEY --source https://api.nuget.org/v3/index.json --no-symbols --skip-duplicate
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet nuget push "./artifacts/*.snupkg" --api-key $env:NUGET_API_KEY --source https://api.nuget.org/v3/index.json --skip-duplicate
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Create GitHub Release
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/avalonia12-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Avalonia 12 NuGet v${{ steps.meta.outputs.version }}
+          generate_release_notes: true
+          files: |
+            artifacts/*.nupkg
+            artifacts/*.snupkg

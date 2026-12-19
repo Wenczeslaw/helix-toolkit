@@ -321,7 +321,7 @@ public static class ViewportExtensions
     /// <returns>The point.</returns>
     public static Point Project(this Viewport3DX viewport, Point3D point)
     {
-        var p = viewport.Project(point.ToVector3());
+        var p = ((IViewport3DX)viewport).Project(point.ToVector3());
         return new Point(p.X, p.Y);
     }
 

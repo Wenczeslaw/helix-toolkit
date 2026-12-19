@@ -5,8 +5,14 @@
     <LangVersion>12.0</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Description>Helix Toolkit is a collection of 3D components for .NET. This package is based on Avalonia UI and SharpDX.</Description>
-    <PackageTags>3D WPF WPF3D Avalonia AvaloniaUI UI DirectX SharpDX Vissualization</PackageTags>
+    <PackageId>Wenczeslaw.HelixToolkit.Avalonia.SharpDX</PackageId>
+    <AssemblyName>HelixToolkit.Avalonia.SharpDX</AssemblyName>
+    <Version>3.1.2</Version>
+    <Authors>JeremyAnsel, Lunci, objo, Wenczeslaw</Authors>
+    <Description>Unofficial Avalonia 12 (12.0.0+) port of HelixToolkit.Avalonia.SharpDX based on helix-toolkit/helix-toolkit, targeting Windows Direct3D 11. Depends on official HelixToolkit.SharpDX 3.1.2 and includes triple-buffered swapchain, wheel zoom, middle-button pan, pointer release/capture-lost, and ViewportExtensions.Project fixes.</Description>
+    <PackageTags>3D Avalonia Avalonia12 AvaloniaUI DirectX Direct3D11 SharpDX HelixToolkit PointCloud Visualization</PackageTags>
+    <PackageProjectUrl>https://github.com/Wenczeslaw/helix-toolkit</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/Wenczeslaw/helix-toolkit</RepositoryUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
@@ -18,6 +24,8 @@
     <IsPackable>true</IsPackable>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <UseD3DCompiler>true</UseD3DCompiler>
+    <UseNuGetCorePackages Condition="'$(UseNuGetCorePackages)' == ''">false</UseNuGetCorePackages>
+    <CoreHelixVersion Condition="'$(CoreHelixVersion)' == ''">3.1.2</CoreHelixVersion>
   </PropertyGroup>
 
   <ItemGroup>
@@ -68,6 +76,19 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Remove="$(MSBuildThisFileDirectory)..\..\README.md" />
+    <None Include="README.md">
+      <Pack>True</Pack>
+      <PackagePath></PackagePath>
+    </None>
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(UseNuGetCorePackages)' == 'true'">
+    <PackageReference Include="HelixToolkit.Maths" Version="$(CoreHelixVersion)" />
+    <PackageReference Include="HelixToolkit.SharpDX" Version="$(CoreHelixVersion)" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(UseNuGetCorePackages)' != 'true'">
     <ProjectReference Include="..\HelixToolkit.Maths\HelixToolkit.Maths.csproj" />
     <ProjectReference Include="..\HelixToolkit.SharpDX\HelixToolkit.SharpDX.csproj" />
   </ItemGroup>
