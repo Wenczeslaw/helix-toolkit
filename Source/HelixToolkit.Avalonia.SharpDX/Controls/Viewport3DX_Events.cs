@@ -1,5 +1,4 @@
-﻿using Avalonia.Input;
-using Avalonia.Interactivity;
+﻿using Avalonia.Interactivity;
 
 namespace HelixToolkit.Avalonia.SharpDX;
 
@@ -11,7 +10,7 @@ public partial class Viewport3DX
     /// <summary>
     /// Provide CLR accessors for the event 
     /// </summary>
-    public event EventHandler<PointerPressedEventArgs> MouseDown3D
+    public event EventHandler<RoutedEventArgs> MouseDown3D
     {
         add
         {
@@ -26,7 +25,7 @@ public partial class Viewport3DX
     /// <summary>
     /// Provide CLR accessors for the event 
     /// </summary>
-    public event EventHandler<PointerPressedEventArgs> MouseUp3D
+    public event EventHandler<RoutedEventArgs> MouseUp3D
     {
         add
         {
@@ -41,7 +40,7 @@ public partial class Viewport3DX
     /// <summary>
     /// Provide CLR accessors for the event 
     /// </summary>
-    public event EventHandler<PointerEventArgs> MouseMove3D
+    public event EventHandler<RoutedEventArgs> MouseMove3D
     {
         add
         {

@@ -1683,7 +1683,7 @@ public partial class Viewport3DX : TemplatedControl, IViewport3DX
             ViewportCommands.ChangeFieldOfView.Execute(e, this);
         }
 
-        if (buttons.IsRightButtonPressed && modifiers == (KeyModifiers.Control & KeyModifiers.Shift))
+        if (buttons.IsRightButtonPressed && modifiers == (KeyModifiers.Control | KeyModifiers.Shift))
         {
             ViewportCommands.ZoomRectangle.Execute(e, this);
         }
@@ -1950,7 +1950,7 @@ public partial class Viewport3DX : TemplatedControl, IViewport3DX
             this.currentHit = null;
             // todo: Mouse.Capture
             //Mouse.Capture(this, CaptureMode.None);
-            originalInputEventArgs?.Pointer.Capture(this);
+            originalInputEventArgs?.Pointer.Capture(null);
         }
         else
         {

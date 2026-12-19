@@ -133,15 +133,15 @@ internal sealed class D3DRenderHost : DefaultRenderHost
     private void UpdateFrame()
     {
         _updateQueued = false;
-        var root = _parent.GetVisualRoot();
+        var root = _parent.GetPresentationSource();
         if (root == null || _visual is null)
             return;
 
         Rect bounds = _parent.Bounds;
         _visual.Size = new(bounds.Width, bounds.Height);
-        //_pixelSize = PixelSize.FromSize(bounds.Size, root.RenderScaling);
-        _pixelSize = PixelSize.FromSize(bounds.Size, 1.0);
-        Resize(_pixelSize.Width, _pixelSize.Height);
+        var effectiveScale = this.DpiScale > 0 ? this.DpiScale : 1.0;
+        _pixelSize = PixelSize.FromSize(bounds.Size, effectiveScale);
+        Resize((int)bounds.Width, (int)bounds.Height);
         RenderFrame();
         QueueNextFrame();
     }
@@ -224,7 +224,14 @@ internal sealed class D3DRenderHost : DefaultRenderHost
         //using var texture = this.RenderTargetBufferView.ResourceAs<Texture2D>();
         //ScreenCapture.SaveWICTextureToFile(EffectsManager!, texture, "temp.png", HelixToolkit.SharpDX.Direct2DImageFormat.Png);
 
-        _swapchain.BeginDraw(_pixelSize);
+        var texDesc = texture.Description;
+        var swapSize = new PixelSize(texDesc.Width, texDesc.Height);
+        if (swapSize.Width <= 0 || swapSize.Height <= 0)
+        {
+            return;
+        }
+
+        _swapchain.BeginDraw(swapSize);
         _context.CopyResource(texture, _swapchain.Texture);
         _swapchain.EndDraw();
         _context.Flush();
